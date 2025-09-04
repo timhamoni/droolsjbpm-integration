@@ -15,21 +15,23 @@
 
 package org.kie.server.client.credentials;
 
-import java.io.UnsupportedEncodingException;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
-import javax.security.jacc.PolicyContextException;
-
 import org.kie.server.client.CredentialsProvider;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.wildfly.security.auth.server.IdentityCredentials;
 import org.wildfly.security.auth.server.SecurityDomain;
 import org.wildfly.security.auth.server.SecurityIdentity;
+import org.wildfly.security.credential.BearerTokenCredential;
 import org.wildfly.security.credential.PasswordCredential;
 import org.wildfly.security.password.interfaces.ClearPassword;
 
 import static javax.ws.rs.core.HttpHeaders.AUTHORIZATION;
 
 public class SubjectCredentialsProvider implements CredentialsProvider {
+    private static final Logger LOGGER = LoggerFactory.getLogger(SubjectCredentialsProvider.class);
 
     @Override
     public String getHeaderName() {
@@ -38,33 +40,34 @@ public class SubjectCredentialsProvider implements CredentialsProvider {
 
     @Override
     public String getAuthorization() {
-
-        try {
-            SecurityIdentity securityIdentity = null;
-            ClearPassword password = null;
-
-            SecurityDomain securityDomain = SecurityDomain.getCurrent();
-            if (securityDomain != null) {
-                securityIdentity = securityDomain.getCurrentSecurityIdentity();
-                IdentityCredentials credentials = securityIdentity.getPrivateCredentials();
-                if (credentials != null) {
-                    ClearPassword clearPassword = getClearPassword(credentials);
-                    if (clearPassword != null) {
-                        String basicAuthHeader = "Basic " + Base64.getEncoder().encodeToString((securityIdentity.getPrincipal().getName() + ":" + String.valueOf(clearPassword.getPassword())).getBytes("UTF-8"));
-                        return basicAuthHeader;
-                    }
-                }
-            }
-        } catch (UnsupportedEncodingException e) {
-            e.printStackTrace();
-        }
-        return null;
+        SecurityDomain securityDomain = SecurityDomain.getCurrent();
+        return createHeaderValue(securityDomain.getCurrentSecurityIdentity());
     }
 
-    private ClearPassword getClearPassword(final IdentityCredentials credentials) {
-        if (credentials.contains(PasswordCredential.class)) {
-            return credentials.getCredential(PasswordCredential.class).getPassword(ClearPassword.class);
+    /**
+     * Create an authentication token from a provided security identity.
+     * @param securityIdentity The SecurityDomain to review
+     * @return The Authorization header value, or null if it was not possible to create.
+     */
+    private String createHeaderValue(SecurityIdentity securityIdentity) {
+        if (securityIdentity == null) {
+            LOGGER.warn("No security identity provided");
+            return null;
         }
-        return null;
+
+        IdentityCredentials credentials = securityIdentity.getPrivateCredentials();
+        if (credentials == null) {
+            return null;
+        } else if (credentials.contains(PasswordCredential.class)) {
+            ClearPassword clearPassword = credentials.getCredential(PasswordCredential.class).getPassword(ClearPassword.class);
+            return "Basic " + Base64.getEncoder().encodeToString(
+                    (securityIdentity.getPrincipal().getName() + ":" + String.valueOf(clearPassword.getPassword())).getBytes(StandardCharsets.UTF_8)
+            );
+        } else if (credentials.contains(BearerTokenCredential.class)) {
+            return "Bearer " + credentials.getCredential(BearerTokenCredential.class).getToken();
+        } else {
+            LOGGER.warn("Credential type not known");
+            return null;
+        }
     }
 }
