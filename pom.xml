@@ -22,6 +22,8 @@
 
   <properties>
     <spotbugs.failOnViolation>true</spotbugs.failOnViolation>
+    <surefire.jdkArgs/>
+    <surefire.coverageArgs/>
   </properties>
 
   <repositories>
@@ -122,6 +124,17 @@
   </dependencyManagement>
 
   <profiles>
+    <!-- Enable deep reflection access for JDK11+ due to modules -->
+    <profile>
+      <id>jdk11plus</id>
+      <activation>
+        <jdk>[11,)</jdk>
+      </activation>
+      <properties>
+        <java.version>1.8</java.version>
+        <surefire.jdkArgs>--add-opens=java.base/java.lang=ALL-UNNAMED --add-opens=java.base/java.lang.reflect=ALL-UNNAMED</surefire.jdkArgs>
+      </properties>
+    </profile>
     <profile>
       <id>fullProfile</id>
       <activation>
@@ -140,10 +153,7 @@
       <properties>
         <jacoco.excludes>*Lexer</jacoco.excludes>
         <jacoco.agent.line>-javaagent:${settings.localRepository}/org/jacoco/org.jacoco.agent/${version.jacoco.plugin}/org.jacoco.agent-${version.jacoco.plugin}-runtime.jar=destfile=${jacoco.exec.file},append=true,excludes=${jacoco.excludes}</jacoco.agent.line>
-        <surefire.argLine>
-          -Dfile.encoding=${project.build.sourceEncoding}
-          ${jacoco.agent.line}
-        </surefire.argLine>
+        <surefire.coverageArgs>${jacoco.agent.line}</surefire.coverageArgs>
       </properties>
       <build>
         <pluginManagement>
@@ -161,9 +171,6 @@
             </plugin>
             <plugin>
               <artifactId>maven-surefire-plugin</artifactId>
-              <configuration>
-                <argLine>${surefire.argLine}</argLine>
-              </configuration>
               <dependencies>
                 <dependency>
                   <groupId>org.jacoco</groupId>
@@ -178,4 +185,17 @@
       </build>
     </profile>
   </profiles>
+
+  <build>
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <configuration>
+            <argLine>-Dfile.encoding=${project.build.sourceEncoding} ${surefire.jdkArgs} ${surefire.coverageArgs}</argLine>
+          </configuration>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+  </build>
 </project>
